@@ -410,6 +410,7 @@ static void testChimeraProcessor() {
 struct NoteMeter : public juce::AudioPluginInstance {
     NoteMeter() : juce::AudioPluginInstance (BusesProperties().withOutput ("Out", juce::AudioChannelSet::stereo(), true)) {}
     int held = 0;
+    int noteOns = 0;   // every note-on ever received (a doubled note counts twice)
     void fillInPluginDescription (juce::PluginDescription& d) const override { d.name = "NoteMeter"; d.isInstrument = true; d.pluginFormatName = "Test"; }
     const juce::String getName() const override { return "NoteMeter"; }
     void prepareToPlay (double, int) override {}
@@ -417,7 +418,7 @@ struct NoteMeter : public juce::AudioPluginInstance {
     void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override {
         for (const auto meta : m) {
             const auto msg = meta.getMessage();
-            if (msg.isNoteOn()) ++held;
+            if (msg.isNoteOn()) { ++held; ++noteOns; }
             else if (msg.isNoteOff()) held = std::max (0, held - 1);
             else if (msg.isAllNotesOff() || msg.isAllSoundOff()) held = 0;
         }
@@ -520,6 +521,75 @@ static void testMidiTrackRouting() {
     // Removing the target clears MIDI To.
     c.removeTrack (inst);
     CHECK (c.session().findTrack (midi)->midiTargets.empty());
+}
+
+static int noteOnCount (EngineController& c, Id track) {
+    auto t = c.session().findTrack (track);
+    auto* m = t && t->instrument ? dynamic_cast<NoteMeter*> (t->instrument->instance.get()) : nullptr;
+    return m != nullptr ? m->noteOns : -1;
+}
+
+static void testMidiTrackAlwaysLive() {
+    std::printf ("midi tracks play live input whether selected or not\n");
+    Offline o;
+    auto& c = o.c;
+    const Id inst = firstTrack (c, TrackKind::Instrument);
+    const Id other = c.addTrack (TrackKind::Instrument);
+    giveNoteMeter (c, inst); giveNoteMeter (c, other);
+    c.setMonitorMode (inst, MonitorMode::On); c.setMonitorMode (other, MonitorMode::On);
+    const Id midi = c.addTrack (TrackKind::Midi);
+    CHECK (c.setMidiTarget (midi, inst));
+    const ParamTarget mute { ParamKind::Mute, kInvalidId, -1 };
+    auto on = [&] { c.engine().injectMidi (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100)); };
+    auto off = [&] { c.engine().injectMidi (juce::MidiMessage::noteOff (1, 60)); o.run (0.3, false); drainMeters (c); };
+
+    // Another instrument is selected: it hears the keyboard, and the MIDI track still plays its target.
+    c.setSelectedTrack (other);
+    int before = noteOnCount (c, inst);
+    on();
+    CHECK (trackLevel (o, inst) > 0.3f);
+    CHECK (c.meter (other).left > 0.3f);
+    CHECK (noteOnCount (c, inst) == before + 1);
+    off();
+    CHECK (trackLevel (o, inst, 0.2) < 0.01f);
+
+    // The target itself is selected: one note, through the MIDI track, not the raw one as well.
+    c.setSelectedTrack (inst);
+    before = noteOnCount (c, inst);
+    on();
+    CHECK (trackLevel (o, inst) > 0.3f);
+    CHECK (noteOnCount (c, inst) == before + 1);
+    CHECK (c.meter (other).left < 0.01f);
+
+    // Muting the MIDI track while a note is held releases it on the target.
+    c.setParam (midi, mute, 1.0f);
+    CHECK (trackLevel (o, inst, 0.3) < 0.01f);
+    off();
+    // Muted: nothing goes to the target from another selection...
+    c.setSelectedTrack (other);
+    before = noteOnCount (c, inst);
+    on();
+    CHECK (trackLevel (o, inst) < 0.01f);
+    CHECK (noteOnCount (c, inst) == before);
+    off();
+    // ...and the target hears the keyboard directly again when it is selected.
+    c.setSelectedTrack (inst);
+    on();
+    CHECK (trackLevel (o, inst) > 0.3f);
+    CHECK (noteOnCount (c, inst) == before + 1);
+    off();
+
+    // Unmuted with a MIDI channel set: it only takes that channel, the rest still reaches the selected target.
+    c.setParam (midi, mute, 0.0f);
+    c.setTrackMidiInput (midi, {}, 10);
+    o.run (0.1, false);
+    before = noteOnCount (c, inst);
+    on();                                                                    // channel 1: direct
+    c.engine().injectMidi (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 100));   // channel 10: via the MIDI track
+    o.run (0.1, false);
+    CHECK (noteOnCount (c, inst) == before + 2);
+    c.engine().injectMidi (juce::MidiMessage::noteOff (10, 36));
+    off();
 }
 
 static void testMidiFollowsSelection() {
@@ -651,6 +721,7 @@ int main() {
     testAutomationWrite();
     testChimeraProcessor();
     testMidiTrackRouting();
+    testMidiTrackAlwaysLive();
     testMidiFollowsSelection();
     testMoveAndCopyLoops();
     testMidiTrackSaveLoad();

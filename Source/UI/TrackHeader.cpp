@@ -39,9 +39,10 @@ void TrackHeader::refresh()
         case TrackKind::Master:     line1 = "Master"; break;
         case TrackKind::Midi:       line1 = ! t->midiFx.empty() && t->midiFx.front() != nullptr ? t->midiFx.front()->name() : juce::String ("No MIDI plug-in"); break;
     }
-    // Live MIDI follows the selection: mark the track the keyboard plays.
-    keysHere = t->isMidiLike() && controller.midiFollowsSelection() && controller.midiFocusTrack() == trackId
-               && t->midiInputDevice.isEmpty();
+    // Live MIDI follows the selection: mark the track the keyboard plays. MIDI tracks always listen.
+    keysHere = t->kind == TrackKind::Midi
+               || (t->isMidiLike() && controller.midiFollowsSelection() && controller.midiFocusTrack() == trackId
+                   && t->midiInputDevice.isEmpty());
     controls.refresh();
     resized();
     repaint();

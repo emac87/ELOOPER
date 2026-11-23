@@ -242,7 +242,8 @@ void showTrackMenu (EngineController& controller, PresetManager& presets, Id tra
         juce::PopupMenu mi;
         const auto dev = t->midiInputDevice;
         const int ch = t->midiChannel;
-        am.add (mi, controller.midiFollowsSelection() ? "All Devices (when this track is selected)" : "All Devices",
+        am.add (mi, t->kind == TrackKind::Midi ? "All Devices (always on)"
+                    : controller.midiFollowsSelection() ? "All Devices (when this track is selected)" : "All Devices",
                 [c, id, ch] { c->setTrackMidiInput (id, {}, ch); }, dev.isEmpty());
         for (auto& d : juce::MidiInput::getAvailableDevices())
             am.add (mi, d.name, [c, id, ch, ident = d.identifier] { c->setTrackMidiInput (id, ident, ch); }, dev == d.identifier);

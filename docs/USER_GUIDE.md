@@ -82,13 +82,15 @@ A MIDI track holds MIDI plug-ins (DrumBridge, arpeggiators, chord tools) instead
 1. Choose **Add MIDI Track**. The plug-in menu opens: pick DrumBridge (AU MIDI Effects). Its window opens by itself.
 2. Its label shows **To ▸** and the track it plays. A new MIDI track plays the instrument track your keyboard was on (or the first instrument track). Click **To ▸** for the list of Instrument and MIDI tracks: tick as many as you like to play them all at once, click a ticked one to switch it off (the list reopens so you can tick several in a row), or None to switch them all off. The label shows them all, e.g. **To ▸ Tekno + Kontakt**.
 3. **MIDI FX** under it adds more MIDI plug-ins after the first; the plug-in icon shows or hides the first one.
-4. Select the MIDI track and play: your pads go through DrumBridge into the instrument. **+** adds MIDI loops; they record what you play *before* DrumBridge, so changing a drum map later changes old loops too.
+4. Just play: a MIDI track always listens, whichever track is selected, so your pads go through DrumBridge into the instrument all the time. **+** adds MIDI loops; they record what you play *before* DrumBridge, so changing a drum map later changes old loops too.
 
-A MIDI track's label has just two slim buttons, **M** (mute) and record arm: no **S** or **I**, because live MIDI always passes straight through it. It has no Pre / Post FX, In, Pan, sends or output. On the mixer its strip only shows its MIDI FX and **To ▸** at the bottom. MIDI can't be sent round in a circle (a MIDI track can't end up playing itself).
+A MIDI track's label has just two slim buttons, **M** (mute) and record arm: no **S** or **I**, because live MIDI always passes straight through it. **M** is its off switch: a muted MIDI track sends nothing to its **To ▸** tracks (notes it was holding are released). It has no Pre / Post FX, In, Pan, sends or output. On the mixer its strip only shows its MIDI FX and **To ▸** at the bottom. MIDI can't be sent round in a circle (a MIDI track can't end up playing itself).
+
+Because a MIDI track is always on, it plays whatever your keyboard and pads send. To keep the keys out of DrumBridge, set the MIDI track's **MIDI Input** channel to the pads' channel (10 on a KeyLab), or to one particular device. A note the MIDI track takes is played only through it: the instrument it plays doesn't also get the raw note when that instrument is selected. Notes the MIDI track doesn't take (another channel or device) still reach the selected instrument directly.
 
 ### Your keyboard follows the selected track
 
-Live MIDI plays the selected Instrument or MIDI track, like in Logic: click a track (or one of its loops) and play. A small keyboard on the label shows which track your keyboard plays. Selecting an audio track or a bus keeps the last one. Until you select one, every instrument track hears the keyboard (as before).
+Live MIDI plays the selected Instrument track, like in Logic: click a track (or one of its loops) and play. A small keyboard on the label shows which track your keyboard plays. MIDI tracks don't wait to be selected: they always listen and always show the keyboard. Selecting an audio track or a bus keeps the last one. Until you select one, every instrument track hears the keyboard (as before).
 
 - A track whose **MIDI Input** is set to one particular device keeps listening to that device whatever is selected. Use this to keep, say, the KeyLab pads on the DrumBridge track while the keys follow the selection.
 - Turn it off with **Track > MIDI Input Follows Selected Track**. Then every track set to All Devices hears the keyboard again.
@@ -101,7 +103,7 @@ Live MIDI plays the selected Instrument or MIDI track, like in Logic: click a tr
 
 - **Rename...** and **Colour**.
 - **Input**: None, a single input, or a stereo pair (audio tracks only).
-- **MIDI Input**: the MIDI device (or All Devices, which follows the selected track), and the MIDI channel (Omni or 1 to 16). Instrument and MIDI tracks only.
+- **MIDI Input**: the MIDI device (or All Devices, which follows the selected track on Instrument tracks and is always on for MIDI tracks), and the MIDI channel (Omni or 1 to 16). Instrument and MIDI tracks only.
 - **Instrument...**: choose the instrument plug-in. Instrument tracks only.
 - **MIDI To...** and **Add MIDI Plug-in...**: MIDI tracks only.
 - **Monitor**: Auto, On or Off.

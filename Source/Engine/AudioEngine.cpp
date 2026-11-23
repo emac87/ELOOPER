@@ -473,19 +473,41 @@ void AudioEngine::processNode (RenderGraph& g, TrackNode& n, const BlockTime& t,
 
     // ---- source signal -------------------------------------------------------------------
     if (n.kind == TrackKind::Instrument || n.kind == TrackKind::Midi) {
-        // Live MIDI for this track (device + channel filter). Tracks listening to all devices
-        // only hear live MIDI while they are the focus track (input follows the selection).
+        // Live MIDI for this track (device + channel filter). Instrument tracks listening to all
+        // devices only hear live MIDI while they are the focus track (input follows the selection).
+        // MIDI tracks always listen: they play to their MIDI To tracks whether selected or not.
         loopMidiScratch.clear();
         BlockMidi& filtered = trackMidiScratch;
         filtered.clear();
         const Id focus = midiFocus.load (std::memory_order_relaxed);
-        const bool liveAllowed = n.midiDeviceIndex >= 0 || ! midiFollow.load (std::memory_order_relaxed)
+        const bool liveAllowed = n.kind == TrackKind::Midi || n.midiDeviceIndex >= 0
+                                 || ! midiFollow.load (std::memory_order_relaxed)
                                  || focus == kInvalidId || focus == n.id;
+        // Unmuted MIDI tracks that play on this track. A live event one of them takes is left to
+        // it, so this track doesn't also play the raw note beside the processed one.
+        const TrackNode* feeders[16]; int numFeeders = 0;
+        if (liveAllowed) {
+            const int self = (int) (&n - g.nodes.data());
+            for (const auto& f : g.nodes) {
+                if (f.kind != TrackKind::Midi || &f == &n || numFeeders >= 16) continue;
+                if (f.rt->mute.load (std::memory_order_relaxed) || f.rt->bounced.load (std::memory_order_relaxed)) continue;
+                if (std::find (f.midiTargetIndices.begin(), f.midiTargetIndices.end(), self) != f.midiTargetIndices.end())
+                    feeders[numFeeders++] = &f;
+            }
+        }
         for (int d = 0; d < (liveAllowed ? 8 : 0); ++d) {
             if (n.midiDeviceIndex >= 0 && d != n.midiDeviceIndex) continue;
             for (int i = 0; i < liveMidi[d].count; ++i) {
                 const auto& e = liveMidi[d].events[i];
-                if (n.midiChannel > 0 && (e.data[0] & 0xF0) != 0xF0 && (e.data[0] & 0x0F) != n.midiChannel - 1) continue;
+                const bool channelMsg = (e.data[0] & 0xF0) != 0xF0;
+                if (n.midiChannel > 0 && channelMsg && (e.data[0] & 0x0F) != n.midiChannel - 1) continue;
+                bool taken = false;
+                for (int k = 0; k < numFeeders && ! taken; ++k) {
+                    const auto& f = *feeders[k];
+                    taken = (f.midiDeviceIndex < 0 || f.midiDeviceIndex == d)
+                            && (f.midiChannel <= 0 || ! channelMsg || (e.data[0] & 0x0F) == f.midiChannel - 1);
+                }
+                if (taken) continue;
                 filtered.add (e.sample, e.data, e.size);
             }
         }
@@ -526,10 +548,23 @@ void AudioEngine::processNode (RenderGraph& g, TrackNode& n, const BlockTime& t,
         runPlugins (n.midiFx, n.work, n.midi, ns);
         if (n.kind == TrackKind::Midi) {
             // No sound of its own: hand the processed MIDI to the target track (processed after us).
-            for (const int ti : n.midiTargetIndices)
-                if (ti >= 0 && ti < (int) g.nodes.size())
+            // M is the off switch now that MIDI tracks always play: muted = nothing is sent, and
+            // the notes it was holding on its targets are released once.
+            const bool open = ! rt.mute.load (std::memory_order_relaxed);
+            for (const int ti : n.midiTargetIndices) {
+                if (ti < 0 || ti >= (int) g.nodes.size()) continue;
+                auto& dst = g.nodes[(size_t) ti].routedMidi;
+                if (open) {
                     for (const auto meta : n.midi)
-                        g.nodes[(size_t) ti].routedMidi.addEvent (meta.data, meta.numBytes, std::clamp (meta.samplePosition, 0, ns - 1));
+                        dst.addEvent (meta.data, meta.numBytes, std::clamp (meta.samplePosition, 0, ns - 1));
+                } else if (n.midiOutOpen) {
+                    for (int ch = 1; ch <= 16; ++ch) {
+                        dst.addEvent (juce::MidiMessage::controllerEvent (ch, 64, 0), 0);
+                        dst.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
+                    }
+                }
+            }
+            n.midiOutOpen = open;
             n.work.clear (0, ns);
             rt.peakL.store (0); rt.peakR.store (0);
             meterStore (rt.inputPeak, n.midi.isEmpty() ? 0.0f : 1.0f);

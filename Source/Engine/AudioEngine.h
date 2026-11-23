@@ -48,6 +48,7 @@ struct TrackNode {
     float smoothMonitor = 1, smoothMute = 1;
     bool isBusLikeOrAux() const noexcept { return kind == TrackKind::Bus || kind == TrackKind::Master || kind == TrackKind::AuxOut; }
     bool midiGateOpen = true;
+    bool midiOutOpen = true;   // MIDI tracks: false while muted (nothing is sent to the MIDI To tracks)
     bool flushNotes = false;   // transport stopped: send all-notes-off to this track's instrument once
     float smoothVol = 0, smoothPanL = 1, smoothPanR = 1, smoothInGain = 1;
     float smoothSend[kMaxSends] {};
