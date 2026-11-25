@@ -465,6 +465,7 @@ static void testMidiTrackRouting() {
     std::printf ("midi track -> instrument\n");
     Offline o;
     auto& c = o.c;
+    c.removeTrack (firstTrack (c, TrackKind::Midi));   // start without the default MIDI track
     const Id inst = firstTrack (c, TrackKind::Instrument);
     giveNoteMeter (c, inst);
     const Id midi = c.addTrack (TrackKind::Midi);
@@ -523,6 +524,23 @@ static void testMidiTrackRouting() {
     CHECK (c.session().findTrack (midi)->midiTargets.empty());
 }
 
+static void testDefaultSessionTracks() {
+    std::printf ("new session: MIDI track first, playing the instrument track\n");
+    Offline o;
+    auto& c = o.c;
+    auto& tr = c.session().tracks;
+    CHECK (tr.size() == 4);
+    CHECK (tr.size() == 4 && tr[0]->kind == TrackKind::Master && tr[1]->kind == TrackKind::Midi
+           && tr[2]->kind == TrackKind::Audio && tr[3]->kind == TrackKind::Instrument);
+    CHECK (tr.size() == 4 && tr[1]->name == "MIDI 1" && tr[1]->playsMidiOn (tr[3]->id));
+    const Id inst = firstTrack (c, TrackKind::Instrument);
+    giveNoteMeter (c, inst);
+    c.engine().injectMidi (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100));
+    CHECK (trackLevel (o, inst) > 0.3f);
+    c.engine().injectMidi (juce::MidiMessage::noteOff (1, 60));
+    o.run (0.3, false);
+}
+
 static int noteOnCount (EngineController& c, Id track) {
     auto t = c.session().findTrack (track);
     auto* m = t && t->instrument ? dynamic_cast<NoteMeter*> (t->instrument->instance.get()) : nullptr;
@@ -533,6 +551,7 @@ static void testMidiTrackAlwaysLive() {
     std::printf ("midi tracks play live input whether selected or not\n");
     Offline o;
     auto& c = o.c;
+    c.removeTrack (firstTrack (c, TrackKind::Midi));   // start without the default MIDI track
     const Id inst = firstTrack (c, TrackKind::Instrument);
     const Id other = c.addTrack (TrackKind::Instrument);
     giveNoteMeter (c, inst); giveNoteMeter (c, other);
@@ -596,6 +615,7 @@ static void testMidiFollowsSelection() {
     std::printf ("live midi follows the selected track\n");
     Offline o;
     auto& c = o.c;
+    c.removeTrack (firstTrack (c, TrackKind::Midi));   // start without the default MIDI track
     const Id a = firstTrack (c, TrackKind::Instrument);
     const Id b = c.addTrack (TrackKind::Instrument);
     giveNoteMeter (c, a); giveNoteMeter (c, b);
@@ -721,6 +741,7 @@ int main() {
     testAutomationWrite();
     testChimeraProcessor();
     testMidiTrackRouting();
+    testDefaultSessionTracks();
     testMidiTrackAlwaysLive();
     testMidiFollowsSelection();
     testMoveAndCopyLoops();

@@ -337,6 +337,11 @@ void EngineController::newSession() {
     s.tracks.push_back (makeTrack (TrackKind::Master, "Master", kMasterId));
     s.tracks.push_back (makeTrack (TrackKind::Audio, {}));
     s.tracks.push_back (makeTrack (TrackKind::Instrument, {}));
+    {   // A MIDI track comes first, already playing the instrument track.
+        auto midi = makeTrack (TrackKind::Midi, {});
+        midi->midiTargets = { s.tracks.back()->id };
+        s.tracks.insert (s.tracks.begin() + 1, midi);
+    }
     rebuildGraph();
     retireSession (std::move (fresh));
     publishTransport();

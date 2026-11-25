@@ -71,7 +71,7 @@ There are six kinds of track:
 | **Master** | The final mix. It goes to the hardware output pair. Every session has one. |
 | **AuxOut** | An extra stereo output of a multi-output instrument. See [Mixer and routing](#mixer-and-routing). |
 
-A new session starts with one audio track and one instrument track.
+A new session starts with a MIDI track (first, already sending to the instrument track), one audio track and one instrument track.
 
 **Adding tracks:** click **+ Add Track** below the last track and choose Audio, Instrument, MIDI or Bus. You can also use the **Track** menu (Add Audio Track, Add Instrument Track, Add MIDI Track, Add Bus).
 
