@@ -13,7 +13,7 @@ namespace {
     constexpr int kButtonsY = 46, kButtonsH = 24;
     constexpr int kTopH = 76;        // header + buttons
     constexpr int kSlotH = 24, kSlotGap = 3;
-    const char* monitorName (MonitorMode m) { return m == MonitorMode::Auto ? "Auto" : m == MonitorMode::On ? "On" : "Off"; }
+    constexpr int kBarH = 20;        // In / Pan / Vol bars
 
     // MIDI device names, cached: enumerating devices (CoreMIDI) on every strip refresh is slow.
     juce::String midiDeviceName (const juce::String& identifier)
@@ -41,6 +41,11 @@ ChannelStrip::ChannelStrip (EngineController& c, PresetManager& p, Id id)
 {
     icon = std::make_unique<PluginIconButton> (controller, trackId);
     icon->onPressed = [this] { if (onSelect) onSelect (trackId); };
+    if (auto t = controller.session().findTrack (trackId); t != nullptr && t->isMidiLike()) {
+        // Empty instrument track: the icon opens the instrument picker (MIDI track: its MIDI plug-in, e.g. DrumBridge).
+        const auto chain = t->kind == TrackKind::Midi ? FxChain::MidiFx : FxChain::Instrument;
+        icon->onEmptyClick = [this, chain] { showPluginMenu (controller, trackId, chain, -1, icon.get()); };
+    }
     addAndMakeVisible (*icon);
 
     viewport.setViewedComponent (&content, false);
@@ -64,9 +69,9 @@ ChannelStrip::ChannelStrip (EngineController& c, PresetManager& p, Id id)
 
     fader = std::make_unique<ValueBar>();
     bindValueBar (*fader, controller, trackId, { ParamKind::Volume, kInvalidId, -1 });
-    fader->label = "Vol"; fader->vertical = true; fader->defaultValue = pm::kUnityVolume;
+    fader->label = "Vol"; fader->defaultValue = pm::kUnityVolume;
     fader->format = [] (float v) { return stripfmt::signedDb (pm::volumeToDb (v)); };
-    fader->setTooltip ("Volume (drag up / down; shift = fine; double-click resets to 0 dB)");
+    fader->setTooltip ("Volume (drag sideways; shift = fine; double-click resets to 0 dB)");
     addAndMakeVisible (*fader);
 
     outputSlot = std::make_unique<MenuSlot>();
@@ -89,7 +94,7 @@ ChannelStrip::~ChannelStrip()
 juce::String ChannelStrip::makeSignature (const TrackModel& t) const
 {
     juce::String s;
-    s << (int) t.kind << (loopPageTrack ? 'L' : '-') << '|';
+    s << (int) t.kind << '|';
     auto slotSig = [&s] (const PluginSlotPtr& p) {
         if (p) s << '[' << (int) p->id << p->name() << (p->instance != nullptr ? 1 : 0) << ']';
         else s << "[-]";
@@ -126,16 +131,23 @@ void ChannelStrip::updateHeader (const TrackModel& t)
     else if (t.kind == TrackKind::Bus) line1 = t.folderOf != kInvalidId ? "Sum folder" : "Bus";
     else if (t.kind == TrackKind::Midi) line1 = "MIDI track";
     else line1 = "Master";
+    // Live MIDI follows the selection: mark the track the keyboard plays. MIDI tracks always listen.
+    keysHere = t.kind == TrackKind::Midi
+               || (t.isMidiLike() && controller.midiFollowsSelection() && controller.midiFocusTrack() == trackId
+                   && t.midiInputDevice.isEmpty());
 
     if (t.kind == TrackKind::Midi) {
         outputSlot->setText (midiToText (controller.session(), t));
         outputSlot->setTooltip ("MIDI To: the tracks that play this track's MIDI (tick as many as you like)");
         fader->setVisible (false);
+        gainBar->setVisible (false);
+        panBar->setVisible (false);
         icon->refresh();
         repaint();
         return;
     }
     fader->setVisible (true);
+    panBar->setVisible (true);
     if (isMaster) outputSlot->setText ("Out " + juce::String (t.hardwareOutput + 1) + "-" + juce::String (t.hardwareOutput + 2));
     else if (auto out = controller.session().findTrack (t.outputBus); out && out->kind != TrackKind::Master) outputSlot->setText (out->name);
     else outputSlot->setText ("Stereo Out");
@@ -195,10 +207,10 @@ void ChannelStrip::buildContent (const TrackModel& t)
             chip (FxChain::Instrument, 0, t.instrument);
             y += 3;
         }
-        if (! loopPageTrack) chain ("MIDI FX", FxChain::MidiFx, t.midiFx, "+ MIDI FX");   // else: on the track label
+        chain ("MIDI FX", FxChain::MidiFx, t.midiFx, "+ MIDI FX");
     }
-    if (t.kind == TrackKind::Midi && ! loopPageTrack) chain ("MIDI FX", FxChain::MidiFx, t.midiFx, "+ MIDI FX");
-    if (! loopPageTrack && t.kind != TrackKind::Midi) chain ("Audio FX", FxChain::Pre, t.preFx, "+ Audio FX");
+    if (t.kind == TrackKind::Midi) chain ("MIDI FX", FxChain::MidiFx, t.midiFx, "+ MIDI FX");
+    if (t.kind != TrackKind::Midi) chain ("Pre FX", FxChain::Pre, t.preFx, "+ Pre FX");
 
     if (! isMaster && t.kind != TrackKind::Midi) {   // MIDI tracks make no audio: no sends
         title ("Sends");
@@ -222,7 +234,7 @@ void ChannelStrip::buildContent (const TrackModel& t)
         empty ("+ Send", "Send to a bus (or make a new one)", [this] (juce::Component* c) { showSendPicker (controller, trackId, c); });
         y += 3;
     }
-    if (! loopPageTrack && t.kind != TrackKind::Midi) chain ("Post FX", FxChain::Post, t.postFx, "+ Post FX");
+    if (t.kind != TrackKind::Midi) chain ("Post FX", FxChain::Post, t.postFx, "+ Post FX");
 
     content.setSize (theme::stripWidth - 6, y + 2);
     viewport.setViewPosition (0, scrollPos);
@@ -233,46 +245,35 @@ void ChannelStrip::resized()
 {
     const int W = getWidth(), H = getHeight();
     icon->setBounds (kM, 8, 26, 26);
-    const bool full = kind == TrackKind::Audio || kind == TrackKind::Instrument || kind == TrackKind::Midi;
-    const int bw = W - 2 * kM;
-    if (isMaster) {
-        muteR = { kM, kButtonsY, bw, kButtonsH };
-        soloR = armR = monR = {};
-    } else if (loopPageTrack) {
-        // M / S / arm and monitor are on the track's loop-page label.
-        muteR = soloR = armR = monR = {};
-    } else if (full) {
-        const int b = 24;
-        muteR = { kM, kButtonsY, b, kButtonsH };
-        soloR = muteR.translated (b + 3, 0);
-        armR = soloR.translated (b + 3, 0);
-        monR = { armR.getRight() + 3, kButtonsY, W - kM - armR.getRight() - 3, kButtonsH };
-    } else {
-        muteR = { kM, kButtonsY, bw / 2 - 2, kButtonsH };
-        soloR = { kM + bw / 2 + 2, kButtonsY, bw - bw / 2 - 2, kButtonsH };
-        armR = monR = {};
-    }
+    const int bw = W - 2 * kM, gap = 3;
+    // One row of equal buttons, like the old track labels: M S R I (audio / instrument),
+    // M R (MIDI: always passes live MIDI, so no solo or monitor), M S (buses, outputs), M (master).
+    muteR = soloR = armR = monR = {};
+    std::vector<juce::Rectangle<int>*> row { &muteR };
+    if (! isMaster && kind != TrackKind::Midi) row.push_back (&soloR);
+    if (kind == TrackKind::Audio || kind == TrackKind::Instrument || kind == TrackKind::Midi) row.push_back (&armR);
+    if (kind == TrackKind::Audio || kind == TrackKind::Instrument) row.push_back (&monR);
+    const int slots = isMaster ? 1 : 4;   // keep M / R the same size on every strip
+    const int cw = (bw - gap * (slots - 1)) / slots;
+    for (size_t i = 0; i < row.size(); ++i)
+        *row[i] = { kM + (int) i * (cw + gap), kButtonsY, (isMaster ? bw : cw), kButtonsH };
 
-    // Bottom: output, fader + meter, pan, In. The fader grows with the panel.
+    // Bottom up: output, meter, Vol, Pan, In. The slot rows above get the rest of the height.
     int bottom = H - 6;
     outputSlot->setBounds (kM, bottom - kSlotH, bw, kSlotH);
-    bottom -= kSlotH + 6;
-    const int topH = loopPageTrack ? kHeaderH + 2 : kTopH;
-    const int faderH = juce::jlimit (80, 220, (int) ((H - topH) * 0.36f));
-    const int meterW = 14;
-    fader->setBounds (kM, bottom - faderH, bw - meterW - 4, faderH);
-    meterR = kind == TrackKind::Midi ? juce::Rectangle<int>() : juce::Rectangle<int> { W - kM - meterW, bottom - faderH, meterW, faderH };
-    bottom -= faderH + 5;
-    // A loop-page track has In and Pan on its loop-page label instead.
-    panBar->setVisible (! loopPageTrack);
-    gainBar->setVisible (! loopPageTrack && ! isMaster);
-    if (! loopPageTrack) {
-        panBar->setBounds (kM, bottom - 22, bw, 22);
-        bottom -= 22 + 4;
-        if (! isMaster) { gainBar->setBounds (kM, bottom - 22, bw, 22); bottom -= 22 + 4; }
+    bottom -= kSlotH + 5;
+    if (kind == TrackKind::Midi) meterR = {};
+    else {
+        meterR = { kM, bottom - 6, bw, 6 };   // thin horizontal stereo meter under the Vol bar
+        bottom -= 6 + 2;
+        fader->setBounds (kM, bottom - kBarH, bw, kBarH);
+        bottom -= kBarH + 3;
+        panBar->setBounds (kM, bottom - kBarH, bw, kBarH);
+        bottom -= kBarH + 3;
+        if (! isMaster) { gainBar->setBounds (kM, bottom - kBarH, bw, kBarH); bottom -= kBarH + 3; }
     }
 
-    viewport.setBounds (0, topH, W, juce::jmax (0, bottom - topH - 2));
+    viewport.setBounds (0, kTopH, W, juce::jmax (0, bottom - kTopH - 2));
 }
 
 ChannelStrip::Button ChannelStrip::buttonAt (juce::Point<int> p) const
@@ -282,13 +283,6 @@ ChannelStrip::Button ChannelStrip::buttonAt (juce::Point<int> p) const
     if (armR.contains (p)) return Arm;
     if (monR.contains (p)) return Monitor;
     return None;
-}
-
-void ChannelStrip::setLoopPageTrack (bool b)
-{
-    if (b == loopPageTrack) return;
-    loopPageTrack = b;
-    rebuild();
 }
 
 void ChannelStrip::setSelected (bool s)
@@ -303,6 +297,11 @@ void ChannelStrip::refreshValues()
     const bool m = controller.getParam (trackId, { ParamKind::Mute, kInvalidId, -1 }) > 0.5f;
     const bool s = t->rt->solo.load(), a = t->rt->armed.load();
     const auto mon = t->rt->monitor.load();
+    // The keyboard marker follows the selection (live MIDI goes to the selected instrument / MIDI track).
+    const bool k = t->kind == TrackKind::Midi
+                   || (t->isMidiLike() && controller.midiFollowsSelection() && controller.midiFocusTrack() == trackId
+                       && t->midiInputDevice.isEmpty());
+    if (k != keysHere) { keysHere = k; repaint (0, 0, getWidth(), kHeaderH); }
     if (m != muted || s != soloed || a != armed || mon != monitor) {
         muted = m; soloed = s; armed = a; monitor = mon;
         repaint (0, kButtonsY - 1, getWidth(), kButtonsH + 2);
@@ -336,7 +335,15 @@ void ChannelStrip::paint (juce::Graphics& g)
     g.drawText (nameText, tx, 8, getWidth() - tx - 4, 16, juce::Justification::centredLeft, true);
     g.setColour (theme::textDim);
     g.setFont (theme::font (11.0f));
-    g.drawText (line1, tx, 24, getWidth() - tx - 4, 13, juce::Justification::centredLeft, true);
+    g.drawText (line1, tx, 24, getWidth() - tx - (keysHere ? 26 : 4), 13, juce::Justification::centredLeft, true);
+    if (keysHere) {   // a small keyboard: live MIDI plays this track
+        juce::Rectangle<float> k ((float) getWidth() - 25.0f, 24.5f, 19.0f, 12.0f);
+        g.setColour (theme::accent);
+        g.fillRoundedRectangle (k, 2.0f);
+        g.setColour (theme::panel);
+        for (int i = 1; i < 4; ++i) g.fillRect (k.getX() + k.getWidth() * (float) i / 4.0f - 0.5f, k.getY() + 1.0f, 1.0f, k.getHeight() - 2.0f);
+        for (int i : { 1, 2 }) g.fillRect (k.getX() + k.getWidth() * (float) i / 4.0f - 2.0f, k.getY(), 4.0f, k.getHeight() * 0.55f);
+    }
 
     auto drawBtn = [&] (juce::Rectangle<int> r, const juce::String& label, bool on, juce::Colour onCol) {
         if (r.isEmpty()) return;
@@ -357,21 +364,28 @@ void ChannelStrip::paint (juce::Graphics& g)
         const auto c = armR.toFloat().getCentre();
         g.fillEllipse (c.x - 5.0f, c.y - 5.0f, 10.0f, 10.0f);
     }
-    drawBtn (monR, monitorName (monitor), monitor == MonitorMode::On, theme::accent);
+    if (! monR.isEmpty()) {
+        // "I" = input monitoring. On: filled; Auto: accent letter; Off: dim letter.
+        drawBtn (monR, "", monitor == MonitorMode::On, theme::accent);
+        g.setColour (monitor == MonitorMode::On ? juce::Colours::black : monitor == MonitorMode::Auto ? theme::accent : theme::textDim.withAlpha (0.6f));
+        g.setFont (theme::font (12.5f, true));
+        g.drawText ("I", monR, juce::Justification::centred);
+    }
 
-    // vertical stereo meter beside the fader
+    // thin horizontal stereo meter under the Vol bar (left on top, right below)
+    if (meterR.isEmpty()) return;
     auto mr = meterR.toFloat();
     g.setColour (theme::background);
-    g.fillRoundedRectangle (mr, 2.0f);
-    const float bw = (mr.getWidth() - 1.0f) * 0.5f;
-    auto bar = [&] (float x, int v) {
+    g.fillRoundedRectangle (mr, 1.5f);
+    const float bh = (mr.getHeight() - 1.0f) * 0.5f;
+    auto bar = [&] (float y, int v) {
         if (v <= 0) return;
-        const float h = mr.getHeight() * (float) v / 60.0f;
+        const float w = mr.getWidth() * (float) v / 60.0f;
         g.setColour (v > 55 ? theme::meterHigh : v > 42 ? theme::meterMid : theme::meterLow);
-        g.fillRect (x, mr.getBottom() - h, bw, h);
+        g.fillRect (mr.getX(), y, w, bh);
     };
-    bar (mr.getX(), meterL);
-    bar (mr.getX() + bw + 1.0f, meterR2);
+    bar (mr.getY(), meterL);
+    bar (mr.getY() + bh + 1.0f, meterR2);
 }
 
 void ChannelStrip::mouseDown (const juce::MouseEvent& e)

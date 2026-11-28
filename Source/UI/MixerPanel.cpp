@@ -43,15 +43,15 @@ void MixerPanel::rebuild()
 {
     // Same columns as the loop page (each strip under its track's loops), then the plain buses.
     std::vector<Id> order;
-    std::vector<bool> child, onLoopPage;
-    for (auto& e : looplayout::loopPageOrder (controller)) { order.push_back (e.trackId); child.push_back (e.child); onLoopPage.push_back (true); }
+    std::vector<bool> child;
+    for (auto& e : looplayout::loopPageOrder (controller)) { order.push_back (e.trackId); child.push_back (e.child); }
     auto has = [&order] (Id id) { return std::find (order.begin(), order.end(), id) != order.end(); };
     for (auto& t : controller.session().tracks)
         if (! t->bounced && t->kind == TrackKind::Bus && ! has (t->id)) {
             // A folded instrument's sum folder stays hidden like on the loop page.
             if (t->folderOf != kInvalidId)
                 if (auto inst = controller.session().findTrack (t->folderOf); inst && ! inst->folderOpen) continue;
-            order.push_back (t->id); child.push_back (false); onLoopPage.push_back (false);
+            order.push_back (t->id); child.push_back (false);
         }
     childFlags = child;
 
@@ -61,7 +61,6 @@ void MixerPanel::rebuild()
         auto it = std::find_if (strips.begin(), strips.end(), [id] (auto& s) { return s && s->getTrackId() == id; });
         if (it != strips.end()) { (*it)->rebuild(); next.push_back (std::move (*it)); }
         else next.push_back (makeStrip (id));
-        next.back()->setLoopPageTrack (onLoopPage[next.size() - 1]);
     }
     stripHolder.removeAllChildren();
     strips = std::move (next);   // destroys strips of removed tracks

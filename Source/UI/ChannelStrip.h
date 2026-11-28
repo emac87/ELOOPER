@@ -1,9 +1,9 @@
 #pragma once
-// One mixer channel strip (track, bus or master): colour stripe, icon + name, M / S / arm /
-// monitor, Logic-style slots (instrument, MIDI FX, audio FX, EQ on / off, sends, post FX; click an
-// empty slot to add), In and Pan bars, a fader with a meter, and the output slot. Owned by MixerPanel.
-// A track that has a loop-page column keeps M / S / arm, monitor, Pre FX / Post FX and In / Pan on its
-// loop-page label instead (setLoopPageTrack), so its strip shows only the rest.
+// One mixer channel strip (track, bus or master), holding every control of the channel: colour stripe,
+// plug-in icon + name + input, M / S / record arm / I (input monitor), then rows of Logic-style slots
+// (Instrument, MIDI FX, Pre FX, Sends, Post FX; each row ends in an empty "+" slot, so adding one leaves
+// a fresh empty slot after it), then In, Pan and a small horizontal Vol bar with a meter, and the output
+// slot (MIDI To on MIDI tracks). The loop-page track labels only show the name and colour. Owned by MixerPanel.
 #include <JuceHeader.h>
 #include "Engine/EngineController.h"
 #include "Engine/PresetManager.h"
@@ -26,7 +26,6 @@ public:
     void rebuild();            // model changed: refresh names / plug-ins / sends / routing (cheap if unchanged)
     void refreshValues();      // UI timer: values, meters, LEDs (repaints only on change)
     void setSelected (bool);
-    void setLoopPageTrack (bool);   // M / S / arm, monitor and the Pre / Post FX chains are on the loop page
 
     std::function<void (Id trackId)> onSelect;
 
@@ -55,7 +54,7 @@ private:
     EngineController& controller;
     PresetManager& presets;
     const Id trackId;
-    bool selected = false, isMaster = false, muteGestureOpen = false, loopPageTrack = false;
+    bool selected = false, isMaster = false, muteGestureOpen = false, keysHere = false;
     TrackKind kind = TrackKind::Audio;
     juce::Colour colour { 0xff4fc3f7 };
     juce::String nameText, line1, lastSignature;
