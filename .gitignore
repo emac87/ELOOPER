@@ -6,3 +6,5 @@ xcuserdata/
 # Web build output
 web/build/
 web/dist/
+tools/*.log
+backups/

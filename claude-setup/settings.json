@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/tools/claude_backup_before_edit.sh\"", "timeout": 300 }
+        ]
+      }
+    ]
+  },
+  "permissions": { "additionalDirectories": [ "/Users/emac/Documents/Claude Workbench" ] }
+}

@@ -1,0 +1,6 @@
+ELooper - Claude Code setup (one time)
+
+In the Claude desktop app: Code tab -> choose the "ELooper" folder -> send:
+  "Install the backup hook: copy claude-setup/settings.json to .claude/settings.json, then push the 3 waiting commits"
+Approve when it asks. After that, every Code tab session backs up the project to
+backups/before_last_change before the first change.
