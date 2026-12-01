@@ -1,10 +1,5 @@
 # ELooper — Claude Code instructions
 
-> **FIRST SESSION ONLY — do this before anything else.** Remind Evan, in your first reply, that one-time setup is waiting,
-> and offer to do it now: (1) copy claude-setup/settings.json to .claude/settings.json (installs the backup hook),
-> (2) push the waiting commits: `git push origin elooper-initial && git push origin elooper-initial:main`.
-> Once both are done, delete this note from CLAUDE.md, commit and push.
-
 ELooper is Evan's lightweight, low-latency looper DAW for macOS (C++17, JUCE 8): audio/MIDI loops that start
 on the beat, scenes, a full mixer, Audio Unit plug-ins (AU + AUv3; no VST), Ableton Link.
 Its synth Chimera is a separate AU now (own brief: https://claude.ai/artifact/HoZnGo3Cau4ivJb8cugMRm) but its code lives here too.
