@@ -85,6 +85,34 @@ EL_TEST (loop_start_is_quantised_to_next_bar) {
     EL_CHECK (loop.currentState() == LoopState::Playing);
 }
 
+EL_TEST (default_loop_records_and_stops_on_master_cycle) {
+    Rig r;
+    r.t.masterBeats = 8;                       // 2-bar master: 192000 frames
+    LoopRt loop (10, 2, LoopType::Audio);
+    LoopSettings s;                            // defaults: Master start / stop / length
+    EL_CHECK (s.startQuantize == Quantize::Master && s.stopQuantize == Quantize::Master);
+    EL_CHECK (s.lengthMode == RecordLength::Master);
+    loop.command ({ LoopCommandType::SetSettings, 0, 0, 0, s }, r.t, r.ctx);
+    std::vector<float> out; int64_t si = 0;
+    while (si < 120000) r.block (loop, 1000, out, si);   // press record in bar 2 of the cycle
+    r.t.beatStart = r.beat;
+    loop.command ({ LoopCommandType::Record }, r.t, r.ctx);
+    while (si < 192000 + 1000) r.block (loop, 1000, out, si);
+    EL_CHECK (loop.currentState() == LoopState::Recording);   // waited for the next cycle
+    while (si < 384000 + 1000) r.block (loop, 1000, out, si);
+    EL_CHECK (loop.currentState() == LoopState::Playing);
+    EL_CHECK (std::llabs (loop.take (0).lengthFrames - 192000) <= 1);   // the master length (±1 frame rounding)
+    EL_CHECK_NEAR (loop.take (0).sample (0, 0), 192001.0, 1e-3);  // starts on the cycle
+    // Stop pressed mid-cycle: the loop plays on to the end of the master cycle.
+    while (si < 384000 + 50000) r.block (loop, 1000, out, si);
+    r.t.beatStart = r.beat;
+    loop.command ({ LoopCommandType::Trigger }, r.t, r.ctx);
+    while (si < 576000 - 1000) r.block (loop, 1000, out, si);
+    EL_CHECK (loop.currentState() == LoopState::Playing);
+    while (si < 576000 + 1000) r.block (loop, 1000, out, si);
+    EL_CHECK (loop.currentState() == LoopState::Stopped);
+}
+
 EL_TEST (take_folder_appends_takes_and_cycle_recording) {
     Rig r;
     LoopRt loop (10, 2, LoopType::Audio);

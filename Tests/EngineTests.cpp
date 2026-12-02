@@ -315,7 +315,7 @@ static void testScenes() {
     CHECK (c.loopStatus (b).state == LoopState::Stopped);
 
     c.launchScene (1);
-    o.run (2.5, false);
+    o.run (6.0, false);   // scenes switch at the next master cycle (4 bars = 8 s at 120 BPM)
     CHECK (c.loopStatus (a).state == LoopState::Stopped);
     CHECK (c.loopStatus (b).state == LoopState::Playing);
     CHECK (c.loopStatus (a2).state == LoopState::Stopped);

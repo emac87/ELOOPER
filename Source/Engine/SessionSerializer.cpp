@@ -562,6 +562,7 @@ juce::Result SessionSerializer::save (EngineController& controller, const juce::
 
     juce::XmlElement root ("ELooperSession");
     root.setAttribute ("version", kFormatVersion);
+    root.setAttribute ("loopSync", 1);   // loops saved after the switch to Master timing
     setD (root, "sampleRate", sr);
     setId (root, "nextId", session.nextId);
     writeTransport (root, session.transport);
@@ -683,6 +684,20 @@ void SessionSerializer::load (EngineController& controller, const juce::File& pr
             session->timeline.push_back (c);
         }
     session->nextId = juce::jmax (session->nextId, maxId + 1);
+
+    // Projects saved before Master timing became the default: loops still on the old default
+    // (Bar) now start and stop with the master bars. Other choices (Beat, 2 Bars...) are kept.
+    if (xml->getIntAttribute ("loopSync", 0) < 1)
+    {
+        auto toMaster = [] (LoopSettings& s)
+        {
+            if (s.startQuantize == Quantize::Bar) s.startQuantize = Quantize::Master;
+            if (s.stopQuantize == Quantize::Bar)  s.stopQuantize  = Quantize::Master;
+        };
+        toMaster (session->transport.defaultLoopSettings);
+        for (auto& t : session->tracks)
+            for (auto& l : t->loops) toMaster (l->settings);
+    }
 
     auto mutedLoops = std::move (gMutedLoopsScratch);
     gMutedLoopsScratch.clear();

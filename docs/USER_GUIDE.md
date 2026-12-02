@@ -116,8 +116,8 @@ Live MIDI plays the selected Instrument track, like in Logic: click a track (or 
 
 1. **Set the master bars.** In the transport bar, pick a value such as 4. New loops use this as their record length.
 2. **Set an input.** Right-click an audio track's header, choose **Input**, and pick the interface input your instrument or microphone is on.
-3. **Start the loop.** Click an empty cell. The transport starts if it is stopped. Loops start and stop on the quantise point (Bar by default), so the cell blinks yellow until recording begins on that bar.
-4. **Play.** The cell turns red while it records. Recording ends after the master bars, and the loop then plays (After Record defaults to Play). You can also click the cell again to close the recording early, on the next quantise point.
+3. **Start the loop.** Click an empty cell. The transport starts if it is stopped. Loops start and stop with the master bars (Master quantise by default): recording waits for the start of the next master cycle, counted from bar 1, so the cell blinks yellow until then. Every loop therefore lines up with the others.
+4. **Play.** The cell turns red while it records. Recording ends exactly after the master bars, and the loop then plays (After Record defaults to Play). Clicking a playing loop stops it at the end of its cycle. To start or stop on the next bar instead, change the loop's Start Quantize or Stop Quantize in its right-click menu.
 5. **Overdub.** Shift-click a playing loop to overdub on top of it. The cell turns orange while overdubbing. Shift-click again to stop overdubbing.
 
 Once a loop has been recorded, an audio track in Auto monitor mutes its live input, so you hear the loop and not the input on top of it. Arm the track, or set Monitor to On, to hear the input again.
@@ -131,7 +131,7 @@ Once a loop has been recorded, an audio track in Auto monitor mutes its live inp
 | Orange | Overdubbing. |
 | The loop's colour | Playing. Loops use their own colour, or their track's colour if they have none. |
 | Dimmed, muted colour | Stopped. |
-| Blinking yellow | A change is waiting for the next quantise point, such as a loop that will start, stop or record on the next bar. |
+| Blinking yellow | A change is waiting for the next quantise point, such as a loop that will start, stop or record at the next master cycle. |
 
 ## Loop controls and the right-click menu
 
@@ -147,7 +147,7 @@ Once a loop has been recorded, an audio track in Auto monitor mutes its live inp
 **Right-click menu:**
 
 - **Record**, **Play**, **Stop**, **Overdub** and **Clear** (Clear asks for confirmation). Play, Stop, Overdub and Clear are disabled on an empty loop.
-- **Start Quantize** and **Stop Quantize**: None, Beat, Bar, 2 Bars, 4 Bars or Master.
+- **Start Quantize** and **Stop Quantize**: None, Beat, Bar, 2 Bars, 4 Bars or Master (the default). Projects saved before Master became the default switch their Bar loops to Master when opened.
 - **Record Length**: Master, 1, 2, 4, 8 or 16 bars, or Free.
 - **After Record**: Play, Overdub or Stop.
 - **Play Mode**: Loop or One Shot.

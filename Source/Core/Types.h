@@ -48,8 +48,9 @@ enum class TransportMode : uint8_t { Loops, Timeline };
 
 // Loop behaviour. Trivially copyable: sent to the audio thread inside commands.
 struct LoopSettings {
-    Quantize     startQuantize = Quantize::Bar;
-    Quantize     stopQuantize  = Quantize::Bar;
+    // Master by default: every loop starts, stops and records in step with the master bars.
+    Quantize     startQuantize = Quantize::Master;
+    Quantize     stopQuantize  = Quantize::Master;
     RecordLength lengthMode    = RecordLength::Master;
     int16_t      recordBars    = 4;
     AfterRecord  afterRecord   = AfterRecord::Play;
